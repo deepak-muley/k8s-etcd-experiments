@@ -4,33 +4,36 @@ These limits fail differently. Match the error before changing flags.
 
 ## One request
 
-Constants from etcd `server/storage/quota.go`, etcd's system-limits page, and kube-apiserver `MaxRequestBodyBytes`:
+Constants from etcd `server/storage/quota.go`, etcd's system-limits page, the etcd client's default max send, and kube-apiserver `MaxRequestBodyBytes`:
 
-| Limit | Bytes | Who enforces it |
-| --- | --- | --- |
-| Annotation map | 262144 | API validation |
-| ConfigMap and Secret data | 1048576 (`MaxSecretSize`) | API validation. The Secret API text says "less than MaxSecretSize". On 1.35 the validator accepts 1048576 and rejects 1048577 (`may not be more than 1048576 bytes`). |
-| etcd request | 1572864 (`--max-request-bytes`) | etcd, on the stored request |
-| apiserver write body | 3145728 | kube-apiserver. No flag. Library users of the apiserver can wire one. |
-| Backend file | 2147483648 by default (`--quota-backend-bytes=0`) | etcd quota, cluster-wide alarm |
-| Suggested max quota | 8589934592 | startup warning above this, alarm at whatever you configured |
+| Limit | Bytes | Readable | Who enforces it |
+| --- | --- | --- | --- |
+| Annotation map | 262144 | 256 KiB | API validation |
+| ConfigMap and Secret data | 1048576 (`MaxSecretSize`) | 1 MiB | API validation. The Secret API text says "less than MaxSecretSize". On 1.35 the validator accepts 1048576 and rejects 1048577 (`may not be more than 1048576 bytes`). |
+| etcd request | 1572864 (`--max-request-bytes`) | 1.5 MiB | etcd, on the stored request |
+| etcd client send | 2097152 | 2 MiB | etcd client default max gRPC message. Sits between the server limit and the apiserver body limit. |
+| apiserver write body | 3145728 | 3 MiB | kube-apiserver. No flag. Library users of the apiserver can wire one. |
+| Backend file | 2147483648 by default (`--quota-backend-bytes=0`) | 2 GiB | etcd quota, cluster-wide alarm |
+| Suggested max quota | 8589934592 | 8 GiB | startup warning above this, alarm at whatever you configured |
+
+The readable column is binary and exact: 1 KiB is 1024 bytes, 1 MiB is 1048576, 1 GiB is 1073741824. etcd's `endpoint status` quota column is decimal GB, so the 2 GiB default prints as `2.1 GB`.
 
 `make objects` uses `kubectl create` so the client does not inject an annotation, then prints `CREATE` or `REJECT`. On Kubernetes 1.35.0 with etcd 3.6.6 the boundaries were:
 
 | Request | Result |
 | --- | --- |
-| ConfigMap data value of 1048576 bytes | created |
-| ConfigMap data value of 1048577 bytes | `[]: Too long: may not be more than 1048576 bytes` |
-| Secret data value of 1048576 / 1048577 | created / `data: Too long: may not be more than 1048576 bytes` |
-| Annotation map of 262144 / 262145 bytes | created / `metadata.annotations: Too long` |
+| ConfigMap data value of 1 MiB (1048576 bytes) | created |
+| ConfigMap data value of 1 MiB + 1 (1048577 bytes) | `[]: Too long: may not be more than 1048576 bytes` |
+| Secret data value of 1 MiB / 1 MiB + 1 (1048577 bytes) | created / `data: Too long: may not be more than 1048576 bytes` |
+| Annotation map of 256 KiB / 256 KiB + 1 (262145 bytes) | created / `metadata.annotations: Too long` |
 | `kubectl create` of a 300 KiB ConfigMap | created |
-| `kubectl apply` of that same ConfigMap | rejected. apply writes the body into `kubectl.kubernetes.io/last-applied-configuration`, and that annotation exceeds 262144 bytes |
+| `kubectl apply` of that same ConfigMap | rejected. apply writes the body into `kubectl.kubernetes.io/last-applied-configuration`, and that annotation exceeds 256 KiB (262144 bytes) |
 | Custom resource string payload 1400 KiB | created |
 | Custom resource string payload 1600 KiB | `etcdserver: request is too large` |
-| Custom resource string payload 2 MiB | `trying to send message larger than max (2097534 vs. 2097152)` |
-| HTTP body over 3145728 bytes | `Request entity too large: limit is 3145728` |
+| Custom resource string payload 2 MiB | `trying to send message larger than max (2097534 vs. 2097152)`. 2097152 is 2 MiB; 2097534 is the message that crossed it. |
+| HTTP body over 3 MiB (3145728 bytes) | `Request entity too large: limit is 3145728` |
 
-The 2097152-byte failure is the etcd client's default max gRPC send size, which sits between etcd's 1.5 MiB server limit and the apiserver's 3 MiB body limit. A stored request that fits in 2 MiB and exceeds 1.5 MiB reaches etcd and comes back as `request is too large` (often HTTP 500, [kubernetes#112152](https://github.com/kubernetes/kubernetes/issues/112152)). A body over 3 MiB never gets that far.
+The 2 MiB (2097152-byte) failure is the etcd client's default max gRPC send size, which sits between etcd's 1.5 MiB server limit and the apiserver's 3 MiB body limit. A stored request that fits in 2 MiB and exceeds 1.5 MiB reaches etcd and comes back as `request is too large` (often HTTP 500, [kubernetes#112152](https://github.com/kubernetes/kubernetes/issues/112152)). A body over 3 MiB never gets that far.
 
 `kubectl apply` is its own ceiling. Anything larger than 256 KiB cannot be applied, even when `kubectl create` stores it, because the last-applied annotation is a copy of the object. Controllers that use server-side apply do not add that annotation. Shell loops that `kubectl apply` a big ConfigMap fail for a different reason than etcd.
 
@@ -66,7 +69,7 @@ Running pods keep running. kubelet already has the pod spec. These writes start 
 
 Restarting the apiserver or the etcd pod does not clear `NOSPACE`. The file is still over the quota. The API server's own compactor also needs a write, so it will not save you. An operator has to compact, usually defrag, and disarm.
 
-`make quota-alarm` sets the quota a few MiB above the current file, writes 200 KiB keys until etcd refuses, shows an API read and a failed API write, raises the quota, and shows the alarm still present until `alarm disarm`. On the way out it restores the 2 GiB default. The same sequence is what you would do at 2 GiB or 8 GiB. Only the byte count changes.
+`make quota-alarm` sets the quota a few MiB above the current file, writes 200000-byte values (~195 KiB) until etcd refuses, shows an API read and a failed API write, raises the quota, and shows the alarm still present until `alarm disarm`. On the way out it restores the 2 GiB default. The same sequence is what you would do at 2 GiB or 8 GiB. Only the byte count changes.
 
 ## Raising the default
 
@@ -75,6 +78,8 @@ Restarting the apiserver or the etcd pod does not clear `NOSPACE`. The file is s
 ```text
 --quota-backend-bytes=8589934592
 ```
+
+8589934592 is 8 GiB. One byte more, 8589934593, is what `make quota-warning` uses to produce the startup warning.
 
 kubeadm v1beta4 (Kubernetes 1.31 and later) stores extra args as a list. v1beta3 used a map. Both are in [experiments/kind/kubeadm-quota-8gib.yaml](../experiments/kind/kubeadm-quota-8gib.yaml).
 
@@ -106,7 +111,7 @@ kind and a hand-edited manifest: the lab's approach. Lost on `kubeadm upgrade` i
 
 kubeadm upgrade replays `ClusterConfiguration`. Put the flag there, or in a patch directory (`InitConfiguration.patches.directory`, files named like `etcd+json.yaml`).
 
-k3s embedded etcd: `--etcd-arg=quota-backend-bytes=8589934592`.
+k3s embedded etcd: `--etcd-arg=quota-backend-bytes=8589934592` (8 GiB).
 
 A negative value turns the quota off. Prefer a large explicit quota over a disabled one so a runaway controller trips `NOSPACE` while deletes still work.
 

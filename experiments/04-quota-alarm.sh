@@ -32,18 +32,19 @@ trap cleanup EXIT
 
 read_status "$node"
 base="$dbSize"
+# 8 MiB of headroom, then round up to the next 1 MiB (1048576).
 target=$(((base + 8 * 1024 * 1024 + 1048575) / 1048576 * 1048576))
 if [[ "$target" -gt $((256 * 1024 * 1024)) && "${ALLOW_LARGE:-}" != "yes" ]]; then
-  die "refusing quota of ${target} bytes because the db is already large. ALLOW_LARGE=yes overrides this."
+  die "refusing quota of ${target} bytes ($((target / 1048576)) MiB) because the db is already large. ALLOW_LARGE=yes overrides this."
 fi
 
-say "set quota to ${target} bytes (live db is ${base})"
+say "set quota to ${target} bytes ($((target / 1048576)) MiB); live db is ${base} bytes"
 set_quota "$node" "$target"
 wait_quota "$node" "$target"
 print_status "$node" "quota-armed"
 
-payload="$(python3 -c 'print("q"*200000, end="")')"
-say "writing 200 KiB keys until etcd refuses"
+payload="$(python3 -c 'print("q"*200000, end="")')" # 200000 bytes, about 195 KiB
+say "writing 200000-byte (~195 KiB) keys until etcd refuses"
 i=0
 last_err=""
 while [[ "$i" -lt 400 ]]; do
@@ -78,8 +79,9 @@ else
 fi
 
 read_status "$node"
+# 64 MiB above the file, rounded up to the next 1 MiB.
 raised=$(((dbSize + 64 * 1024 * 1024 + 1048575) / 1048576 * 1048576))
-say "raise quota to ${raised} bytes without deleting data. The alarm stays until disarm."
+say "raise quota to ${raised} bytes ($((raised / 1048576)) MiB) without deleting data. The alarm stays until disarm."
 set_quota "$node" "$raised"
 wait_quota "$node" "$raised"
 echo "alarms after restart with a higher quota:"

@@ -6,8 +6,8 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/common.sh"
 require_kind_cluster
 
 node="$(primary_node)"
-EIGHT=8589934592
-OVER=8589934593
+EIGHT=8589934592 # 8 GiB, MaxQuotaBytes
+OVER=8589934593  # 8 GiB + 1, past the suggested maximum
 
 cleaned=0
 cleanup() {

@@ -82,7 +82,7 @@ cm("cm-value-1048576", 1048576 + len("p"))
 cm("cm-value-1048577", 1048577 + len("p"))
 secret("secret-value-1048576", 1048576 + len("p"))
 secret("secret-value-1048577", 1048577 + len("p"))
-# Annotation budget is 262144 bytes for the whole annotation map.
+# Annotation budget is 256 KiB (262144 bytes) for the whole annotation map.
 annotated("ann-at-256kib", 262144)
 annotated("ann-over-256kib", 262145)
 for name, n in [
@@ -92,7 +92,7 @@ for name, n in [
     ("blob-1600kib", 1600 * 1024),
     ("blob-2mib", 2 * 1024 * 1024),
     ("blob-3mib", 3 * 1024 * 1024),
-    ("blob-over-3mib", 3 * 1024 * 1024 + 65536),
+    ("blob-over-3mib", 3 * 1024 * 1024 + 65536),  # 3 MiB + 64 KiB, over MaxRequestBodyBytes
 ]:
     blob(name, n)
 PY

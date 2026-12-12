@@ -9,7 +9,7 @@ require_kind_cluster
 node="$(primary_node)"
 keys="${DEFRAG_KEYS:-8}"
 revs="${DEFRAG_REVISIONS:-12}"
-bytes="${DEFRAG_VALUE_BYTES:-262144}"
+bytes="${DEFRAG_VALUE_BYTES:-262144}" # 256 KiB
 
 cleanup() {
   etcdctl_node "$node" del /lab/defrag --prefix >/dev/null 2>&1 || true

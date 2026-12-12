@@ -30,14 +30,14 @@ Three limits apply to different layers. The [object-size experiment](experiments
 
 | What you send | Ceiling | What you get |
 | --- | --- | --- |
-| ConfigMap or Secret data | 1048576 bytes is accepted; 1048577 is not (`MaxSecretSize`) | API error `Too long: may not be more than 1048576 bytes` |
-| Annotations on any object | 262144 bytes for the whole annotation map is accepted; 262145 is not | `metadata.annotations: Too long: may not be more than 262144 bytes` |
+| ConfigMap or Secret data | 1 MiB (1048576 bytes) is accepted; 1 MiB + 1 (1048577) is not (`MaxSecretSize`) | API error `Too long: may not be more than 1048576 bytes` |
+| Annotations on any object | 256 KiB (262144 bytes) for the whole annotation map is accepted; 256 KiB + 1 (262145) is not | `metadata.annotations: Too long: may not be more than 262144 bytes` |
 | `kubectl apply` of an object over 256 KiB | the same annotation budget | apply stores the object in `kubectl.kubernetes.io/last-applied-configuration`, so a 300 KiB ConfigMap that `kubectl create` accepts is rejected |
-| Custom resource whose stored form exceeds etcd's request limit | `--max-request-bytes` default 1572864 | `etcdserver: request is too large` |
-| Stored request bigger than the etcd client's send cap | 2097152 bytes (etcd client default max send) | `trying to send message larger than max (... vs. 2097152)` |
-| HTTP body of a write | 3145728 bytes, `MaxRequestBodyBytes` | `Request entity too large: limit is 3145728` |
+| Custom resource whose stored form exceeds etcd's request limit | 1.5 MiB (`--max-request-bytes` default 1572864) | `etcdserver: request is too large` |
+| Stored request bigger than the etcd client's send cap | 2 MiB (2097152 bytes, etcd client default max send) | `trying to send message larger than max (... vs. 2097152)` |
+| HTTP body of a write | 3 MiB (3145728 bytes, `MaxRequestBodyBytes`) | `Request entity too large: limit is 3145728` |
 
-Measured on the kind cluster this repo started (Kubernetes 1.35.0, etcd 3.6.6): a custom resource with a 1400 KiB string was stored, 1600 KiB returned `etcdserver: request is too large`, a 2 MiB string hit the 2097152-byte client send cap, and a body over 3145728 bytes returned 413. ConfigMap and Secret errors fire before any of those. Protobuf does not shrink an opaque string, so the JSON size and the etcd request size stay close. `make objects` prints the live errors.
+Measured on the kind cluster this repo started (Kubernetes 1.35.0, etcd 3.6.6): a custom resource with a 1400 KiB string was stored, 1600 KiB returned `etcdserver: request is too large`, a 2 MiB string hit the 2 MiB (2097152-byte) client send cap, and a body over 3 MiB (3145728 bytes) returned 413. ConfigMap and Secret errors fire before any of those. Protobuf does not shrink an opaque string, so the JSON size and the etcd request size stay close. `make objects` prints the live errors.
 
 Raising `--max-request-bytes` does not raise the ConfigMap and Secret check, and it does not raise the 3 MiB body limit. Large objects make lists and watches expensive. Upstream's guidance is to keep values small and put bulk data in a volume.
 
@@ -83,7 +83,7 @@ etcd:
 
 kind has no quota field. `experiments/05-quota-warning.sh` writes the flag into `/etc/kubernetes/manifests/etcd.yaml` inside the node and waits for kubelet to restart the static pod. A hand edit of that file is lost on the next `kubeadm upgrade` unless the same value is in the `kubeadm-config` ConfigMap or a kubeadm patch.
 
-k3s passes the same flag with `--etcd-arg=quota-backend-bytes=8589934592` when it is running embedded etcd. OpenShift uses a different knob: `oc patch etcd/cluster --type=merge -p '{"spec":{"backendQuotaGiB":16}}'`. Allowed values are integers 8 through 32, the default is 8, and the value cannot be decreased.
+k3s passes the same flag with `--etcd-arg=quota-backend-bytes=8589934592` (8 GiB) when it is running embedded etcd. OpenShift uses a different knob: `oc patch etcd/cluster --type=merge -p '{"spec":{"backendQuotaGiB":16}}'`. Allowed values are integers 8 through 32, the default is 8, and the value cannot be decreased.
 
 AKS, GKE, and EKS do not give you this flag.
 
@@ -107,7 +107,7 @@ There is no second hard stop at 8 GiB. The 8 GiB figure is a performance suggest
 
 Filling the disk is a different failure. `NOSPACE` is a controlled maintenance mode. A full filesystem is an I/O error and can corrupt a member.
 
-The lab does not write 2 GiB. `make quota-alarm` sets the quota a few MiB above the live file and fills that, which is the same code path.
+The lab does not write 2 GiB. `make quota-alarm` sets the quota a few MiB above the live file and fills it with 200000-byte values (~195 KiB), which is the same code path.
 
 ### Backup, snapshot, restore, defrag
 
