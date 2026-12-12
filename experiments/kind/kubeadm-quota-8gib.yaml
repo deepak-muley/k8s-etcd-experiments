@@ -1,0 +1,22 @@
+# Reference only. The lab edits the live static pod so the same steps work on
+# kubeadm v1beta3 and v1beta4. Passing this through kind's kubeadmConfigPatches
+# depends on the Kubernetes version kind generates.
+#
+# 8 GiB = 8589934592. That is the largest quota etcd suggests.
+# 2 GiB = 2147483648, the default when the flag is omitted or set to 0.
+# A value above 8589934592 starts, and etcd logs "quota exceeds the maximum value".
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: ClusterConfiguration
+etcd:
+  local:
+    extraArgs:
+      - name: quota-backend-bytes
+        value: "8589934592"
+---
+# Older kubeadm (v1beta3) used a map instead of a list:
+# apiVersion: kubeadm.k8s.io/v1beta3
+# kind: ClusterConfiguration
+# etcd:
+#   local:
+#     extraArgs:
+#       quota-backend-bytes: "8589934592"

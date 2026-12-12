@@ -1,0 +1,8 @@
+# Three control-plane nodes, three etcd members. Use TOPOLOGY=ha ./experiments/00-bootstrap.sh
+# Quota and NOSPACE are cluster-wide. Defrag is per member. Restore in 07-restore.sh is single-node only.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+  - role: control-plane
+  - role: control-plane
