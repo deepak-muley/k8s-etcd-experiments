@@ -1,0 +1,87 @@
+# Periodic defrag for stacked kubeadm etcd, including the kind node in this lab.
+# One Job for the cluster: followers, then the leader, and only when free space
+# is at least 100 MiB and at least 45% of the file. Docs: docs/03-defrag.md.
+#
+# Image tag v0.49.0 (9 Dec 2026). The CronJob published in that tag still says
+# v0.18.0. make defrag-schedule applies this file to context kind-etcd-lab only.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: etcd-defrag
+  namespace: kube-system
+spec:
+  # Weekday morning. Keep it off the hour your snapshots run.
+  schedule: "14 9 * * 1-5"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  startingDeadlineSeconds: 3600
+  jobTemplate:
+    spec:
+      # A client timeout does not stop the member. Do not start a second defrag.
+      backoffLimit: 0
+      activeDeadlineSeconds: 2700
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          hostNetwork: true
+          securityContext:
+            runAsUser: 0
+          tolerations:
+            - key: node-role.kubernetes.io/control-plane
+              effect: NoSchedule
+            - effect: NoExecute
+              operator: Exists
+          # Clusters that still label nodes node-role.kubernetes.io/master need
+          # that key added here and in the tolerations above.
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: node-role.kubernetes.io/control-plane
+                        operator: Exists
+          containers:
+            - name: etcd-defrag
+              image: ghcr.io/ahrtr/etcd-defrag:v0.49.0
+              imagePullPolicy: IfNotPresent
+              args:
+                - --endpoints=https://127.0.0.1:2379
+                - --cacert=/etc/kubernetes/pki/etcd/ca.crt
+                - --cert=/etc/kubernetes/pki/apiserver-etcd-client.crt
+                - --key=/etc/kubernetes/pki/apiserver-etcd-client.key
+                - --cluster
+                - --move-leader
+                - --wait-between-defrags=1m
+                - --command-timeout=10m
+                - --compaction=true
+                - --defrag-rule
+                - "dbSizeFree >= 100*1024*1024 && dbSizeFree*100 >= dbSize*45"
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+              volumeMounts:
+                - name: etcd-ca
+                  mountPath: /etc/kubernetes/pki/etcd/ca.crt
+                  readOnly: true
+                - name: apiserver-etcd-client-crt
+                  mountPath: /etc/kubernetes/pki/apiserver-etcd-client.crt
+                  readOnly: true
+                - name: apiserver-etcd-client-key
+                  mountPath: /etc/kubernetes/pki/apiserver-etcd-client.key
+                  readOnly: true
+          volumes:
+            - name: etcd-ca
+              hostPath:
+                path: /etc/kubernetes/pki/etcd/ca.crt
+                type: File
+            - name: apiserver-etcd-client-crt
+              hostPath:
+                path: /etc/kubernetes/pki/apiserver-etcd-client.crt
+                type: File
+            - name: apiserver-etcd-client-key
+              hostPath:
+                path: /etc/kubernetes/pki/apiserver-etcd-client.key
+                type: File

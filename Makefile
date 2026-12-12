@@ -1,7 +1,7 @@
 CLUSTER_NAME ?= etcd-lab
 export CLUSTER_NAME
 
-.PHONY: bootstrap inspect objects defrag snapshot quota-warning quota-alarm kine restore teardown all
+.PHONY: bootstrap inspect objects defrag defrag-schedule snapshot quota-warning quota-alarm kine restore teardown all
 
 bootstrap:
 	./experiments/00-bootstrap.sh
@@ -14,6 +14,10 @@ objects:
 
 defrag:
 	./experiments/03-defrag.sh
+
+# Installs a CronJob. Not part of `all`: it does not prove the gap, and it stays until teardown.
+defrag-schedule:
+	./experiments/09-defrag-schedule.sh
 
 snapshot:
 	./experiments/06-snapshot.sh

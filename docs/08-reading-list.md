@@ -57,3 +57,9 @@ SIG-etcd lives at [github.com/kubernetes/community/tree/master/sig-etcd](https:/
 
 - [auger](https://github.com/jpbetz/auger) — decode protobuf values stored under `/registry`
 - etcd's own `etcdutl` and `etcdctl` — status, snapshot, defrag, alarm. Prefer these over a dashboard when the API is already failing, because they talk to etcd directly.
+- [etcd-defrag](https://github.com/ahrtr/etcd-defrag) — CronJob the Kubernetes etcd ops page points at. v0.49.0 (9 Dec 2026). The sample in this repo pins that tag and tightens the rule, the client timeout, and the pause between members. The yaml inside the upstream tag still says `v0.18.0`.
+- [etcd#20115](https://github.com/etcd-io/etcd/issues/20115) — request for `--auto-defrag`, closed. Defrag stays outside the server. `--bootstrap-defrag-threshold-megabytes` runs only at process start.
+- Gardener: [`defragmentationSchedule`](https://gardener.github.io/etcd-druid/api-reference/etcd-druid-api.html) on the etcd-druid `Etcd` object, implemented in [etcd-backup-restore](https://github.com/gardener/etcd-backup-restore/blob/v0.45.3/pkg/defragmentor/defrag.go).
+- [k0smotron etcd defragJob](https://docs.k0smotron.io/v1.9.0/etcd/#defragmentation) — wraps etcd-defrag. Off until `spec.etcd.defragJob.enabled`.
+- [Bitnami etcd chart](https://github.com/bitnami/charts/blob/main/bitnami/etcd/values.yaml) — `defrag.enabled` creates an `etcdctl defrag` CronJob. Off by default.
+- [talos#12683](https://github.com/siderolabs/talos/issues/12683) — Talos declined a built-in defrag schedule. `talosctl etcd defrag` stays manual, one node at a time.

@@ -4,7 +4,7 @@
 
 | Platform | Store | Who can run etcdctl | Quota you can set | Defrag | Backup you can invoke |
 | --- | --- | --- | --- | --- | --- |
-| kubeadm | stacked or external etcd | you | `--quota-backend-bytes` | you, per member | `etcdctl snapshot save` |
+| kubeadm | stacked or external etcd | you | `--quota-backend-bytes` | you; [CronJob sample](../experiments/manifests/etcd-defrag-cronjob.yaml) | `etcdctl snapshot save` |
 | kind / k3d / minikube (kubeadm) | usually one stacked member | you, via the node container | same, by editing the manifest | you | same |
 | OpenShift | etcd static pods, `cluster-etcd-operator` | `oc rsh` into the etcd pod | `backendQuotaGiB` 8–32, default 8, increase only | automatic, plus manual | `cluster-backup.sh` on one control-plane host |
 | k3s | SQLite via Kine, or embedded etcd, or external SQL/etcd | you, on the server | `--etcd-arg` when using etcd | you, if using etcd | distro snapshot / DB backup |
@@ -21,7 +21,7 @@
 
 Stacked etcd is a static pod, `hostNetwork: true`, data in `/var/lib/etcd`, certs in `/etc/kubernetes/pki/etcd`. Metrics on `127.0.0.1:2381`. This lab's scripts use `crictl exec` so they still reach etcd when the API server cannot write.
 
-External etcd is the other kubeadm mode: the apiserver gets `--etcd-servers`, and etcd upgrades are no longer tied to `kubeadm upgrade`. The quota, defrag, and snapshot commands are the same. You just run them on the etcd hosts instead of inside a static pod.
+External etcd is the other kubeadm mode: the apiserver gets `--etcd-servers`, and etcd upgrades are no longer tied to `kubeadm upgrade`. The quota, defrag, and snapshot commands are the same. You just run them on the etcd hosts instead of inside a static pod. Periodic defrag is a CronJob either way. etcd has no timer flag for it, and kubeadm has no operator field. The stacked sample mounts the control-plane PKI and talks to `127.0.0.1:2379`; external etcd uses the same image with certs from a Secret and the etcd endpoints. Details in [compaction and defrag](03-defrag.md#on-a-schedule).
 
 kind adds a nested container. `docker exec <node> crictl ...` is the path. Deleting the kind cluster deletes the only copy of the data unless you copied a snapshot to `out/`.
 

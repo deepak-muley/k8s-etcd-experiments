@@ -9,6 +9,7 @@ make bootstrap
 make inspect
 make objects
 make defrag
+make defrag-schedule   # CronJob on the kind cluster only; not part of make all
 make snapshot
 make quota-warning
 make quota-alarm
@@ -63,7 +64,7 @@ etcd_mvcc_db_total_size_in_use_in_bytes
 
 That difference is fragmented space. It still counts against the quota, because the quota checks backend file size (`backend.Size()`), not the in-use size.
 
-OpenShift's operator defrags a member when fragmentation is at least 100 MiB and at least 45% of the file, one member at a time. Upstream kubeadm does not defrag for you. [Defrag](docs/03-defrag.md) and `make defrag`.
+OpenShift's operator defrags a member when fragmentation is at least 100 MiB and at least 45% of the file, one member at a time. kubeadm does not. The same thresholds are the rule in the [CronJob sample](experiments/manifests/etcd-defrag-cronjob.yaml). `make defrag` is the one-shot lab. `make defrag-schedule` installs that CronJob on the kind cluster only, and it is not part of `make all`.
 
 ### How to raise the 2 GiB default
 
@@ -127,7 +128,7 @@ A snapshot is the keyspace only. It does not include node disks, PersistentVolum
 | --- | --- |
 | [How Kubernetes uses etcd](docs/01-architecture.md) | write path, key layout, MVCC, what is not in etcd |
 | [Object size and quota](docs/02-size-and-quota.md) | the ceilings above, raising the quota, workload impact of `NOSPACE` |
-| [Compaction and defrag](docs/03-defrag.md) | when the file lies about usage, procedure, hazards |
+| [Compaction and defrag](docs/03-defrag.md) | when the file lies about usage, procedure, the CronJob, hazards |
 | [Backup and restore](docs/04-backup-restore.md) | snapshot, restore, what you still need Velero for |
 | [Scale](docs/05-scale.md) | hardware, 5,000-node envelope, events etcd, churn |
 | [Kine and other datastores](docs/06-kine.md) | SQLite, SQL, NATS, dqlite |
